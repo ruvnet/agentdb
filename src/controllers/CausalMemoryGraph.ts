@@ -529,7 +529,7 @@ export class CausalMemoryGraph {
         JOIN causal_edges ce ON chain.to_id = ce.from_memory_id
         WHERE chain.depth < ?
           AND ce.confidence >= 0.5
-          AND chain.path NOT LIKE '%' || ce.to_memory_id || '%'
+          AND ('->' || chain.path || '->') NOT LIKE '%->' || ce.to_memory_id || '->%'
       )
       SELECT path, total_uplift, min_confidence
       FROM chain
@@ -606,7 +606,7 @@ export class CausalMemoryGraph {
         JOIN causal_edges ce ON chain.to_id = ce.from_memory_id
         WHERE chain.depth < ?
           AND ce.confidence >= 0.5
-          AND chain.path NOT LIKE '%' || ce.to_memory_id || '%'
+          AND ('->' || chain.path || '->') NOT LIKE '%->' || ce.to_memory_id || '->%'
       )
       SELECT path, total_uplift, min_confidence
       FROM chain
