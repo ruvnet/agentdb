@@ -5,6 +5,16 @@ All notable changes to AgentDB will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.2] - 2026-12-31
+
+### Fixed
+
+- When `createBackend('auto')` falls back from RuVector (native init fails, or `@ruvector/core` is absent), the RVF and sql.js RVF backends no longer use `<db>.ruvector`, the path of RuVector's own store. They use `<db>.rvf` and `<db>.rvf.sqlite`. A file the same backend already wrote at the old path is kept, so its vectors stay reachable (ruvnet/ruflo#5413).
+
+### Security
+
+- Lockfile: cross-spawn 7.1.2 and vite 8.3.7 (rolldown 1.2.18), both development or transitive dependencies.
+
 ## [3.10.1] - 2026-11-11
 
 ### Fixed
