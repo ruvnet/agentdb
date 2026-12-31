@@ -175,6 +175,47 @@ async function createSqlJsRvfBackend(config: VectorConfig): Promise<VectorBacken
   return new SqlJsRvfBackend(config);
 }
 
+const RUVECTOR_SUFFIX = '.ruvector';
+const FALLBACK_SUFFIX = { rvf: '.rvf', 'sqljs-rvf': '.rvf.sqlite' } as const;
+const FALLBACK_MAGIC = { rvf: 'SFVR', 'sqljs-rvf': 'SQLite format 3' } as const;
+
+/**
+ * Storage config for a backend that 'auto' picked instead of RuVector (#5413).
+ *
+ * AgentDB points every backend at `${dbPath}.ruvector`, which holds RuVector's
+ * redb store. An RVF or sql.js RVF backend writing there would replace that
+ * store with a file in its own format, so it gets a path of its own
+ * (`.rvf` / `.rvf.sqlite`). A file this backend already wrote at the shared
+ * path before this change is kept, so its vectors are not left behind.
+ */
+export async function fallbackStorageConfig(
+  config: VectorConfig,
+  kind: keyof typeof FALLBACK_SUFFIX
+): Promise<VectorConfig> {
+  const storagePath = (config as { storagePath?: unknown }).storagePath;
+  if (typeof storagePath !== 'string' || !storagePath.endsWith(RUVECTOR_SUFFIX)) {
+    return config;
+  }
+  const fs = await import('node:fs');
+  const magic = FALLBACK_MAGIC[kind];
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(storagePath, 'r');
+    const head = Buffer.alloc(magic.length);
+    if (fs.readSync(fd, head, 0, magic.length, 0) === magic.length && head.toString('latin1') === magic) {
+      return config;
+    }
+  } catch {
+    // Missing or unreadable: use the backend's own path.
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return {
+    ...config,
+    storagePath: storagePath.slice(0, -RUVECTOR_SUFFIX.length) + FALLBACK_SUFFIX[kind],
+  } as VectorConfig;
+}
+
 /**
  * Create vector backend with automatic detection
  *
@@ -247,7 +288,7 @@ export async function createBackend(
           console.error('[AgentDB] RuVector initialization failed, trying RVF backend');
           console.error(`[AgentDB] Reason: ${errorMessage.split('\n')[0]}`);
           try {
-            backend = await createRvfBackend(config);
+            backend = await createRvfBackend(await fallbackStorageConfig(config, 'rvf'));
             await (backend as unknown as { initialize(): Promise<void> }).initialize();
             console.error(`[AgentDB] Using RVF backend (${detection.rvf.node ? 'N-API' : 'WASM'} fallback)`);
             return backend;
@@ -263,20 +304,20 @@ export async function createBackend(
           console.error('[AgentDB] Using HNSWLib backend (fallback)');
         } else if (detection.sqljsRvf) {
           console.error('[AgentDB] Falling back to sql.js RVF backend');
-          backend = await createSqlJsRvfBackend(config);
+          backend = await createSqlJsRvfBackend(await fallbackStorageConfig(config, 'sqljs-rvf'));
           console.error('[AgentDB] Using sql.js RVF backend (built-in fallback)');
         } else {
           throw error;
         }
       }
     } else if (detection.rvf.sdk) {
-      backend = await createRvfBackend(config);
+      backend = await createRvfBackend(await fallbackStorageConfig(config, 'rvf'));
       console.error(`[AgentDB] Using RVF backend (${detection.rvf.node ? 'N-API native' : 'WASM'})`);
     } else if (detection.hnswlib) {
       backend = await createHNSWLibBackend(config);
       console.error('[AgentDB] Using HNSWLib backend (fallback)');
     } else if (detection.sqljsRvf) {
-      backend = await createSqlJsRvfBackend(config);
+      backend = await createSqlJsRvfBackend(await fallbackStorageConfig(config, 'sqljs-rvf'));
       console.error('[AgentDB] Using sql.js RVF backend (built-in)');
     } else {
       throw new Error(
