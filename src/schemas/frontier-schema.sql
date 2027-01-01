@@ -225,7 +225,7 @@ WITH RECURSIVE chain(from_id, to_id, depth, path, total_uplift) AS (
   JOIN causal_edges ce ON chain.to_id = ce.from_memory_id
   WHERE chain.depth < 5
     AND ce.confidence >= 0.6
-    AND chain.path NOT LIKE '%' || ce.to_memory_id || '%'
+    AND ('->' || chain.path || '->') NOT LIKE '%->' || ce.to_memory_id || '->%'
 )
 SELECT * FROM chain
 WHERE depth >= 2
